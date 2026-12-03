@@ -60,6 +60,13 @@ TEST_F(FullTest, SetAndGetCovariance) {
     EXPECT_TRUE(f.get_Covar().isApprox(Cov));
 }
 
+TEST_F(FullTest, SetCovarianceRejectsWrongDimension) {
+    Full f(2, 2);
+    Matrix<> Cov(2, 3);
+
+    EXPECT_THROW(f.set_Covar(Cov), std::invalid_argument);
+}
+
 TEST_F(FullTest, EStepLogJointMatchesAnalyticalValue) {
     Full f(1, 2);
 
@@ -172,8 +179,10 @@ TEST_F(FullTest, SharedCovarianceIsAppliedToAllComponents) {
 
     full.M_step_finalize(2);
 
-    EXPECT_NEAR(full.Covar(0, 0), full.Covar(1, 0), 1e-12);
-    EXPECT_NEAR(full.Covar(0, 3), full.Covar(1, 3), 1e-12);
+    EXPECT_NEAR(full.Covar(0, 0), 2.000001, 1e-12);
+    EXPECT_NEAR(full.Covar(0, 3), 2.000001, 1e-12);
+    EXPECT_NEAR(full.Covar(1, 0), 2.000001, 1e-12);
+    EXPECT_NEAR(full.Covar(1, 3), 2.000001, 1e-12);
 }
 
 TEST_F(FullTest, GenerateDataWithoutNoiseUsesCorrectMeans) {

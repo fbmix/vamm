@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -51,6 +52,13 @@ TEST_F(VariationalIOTest, QInRejectsOutOfRangeComponent) {
     EXPECT_THROW(var.q_in(0, bad), std::out_of_range);
 }
 
+TEST_F(VariationalIOTest, QMapAndQInRejectOutOfRangeObservation) {
+    auto var = make_var();
+
+    EXPECT_THROW(var.q_map(var.N), std::out_of_range);
+    EXPECT_THROW(var.q_in(var.N, var.q_map(0)), std::out_of_range);
+}
+
 TEST_F(VariationalIOTest, QSparseMatrixRoundTrip) {
     auto var = make_var();
     const auto sp = var.q_to_sparse_matrix();
@@ -60,8 +68,23 @@ TEST_F(VariationalIOTest, QSparseMatrixRoundTrip) {
     Variational copy = var;
     copy.q_from_sparse_matrix(sp);
     for (size_t n = 0; n < var.N; ++n) {
-        EXPECT_EQ(copy.q_map(n).size(), var.q_map(n).size());
+        const auto expected = var.q_map(n);
+        const auto actual = copy.q_map(n);
+        EXPECT_EQ(actual.size(), expected.size());
+        for (const auto& [component, value] : expected) {
+            EXPECT_DOUBLE_EQ(actual.at(component), value);
+        }
     }
+}
+
+TEST_F(VariationalIOTest, QFromSparseRejectsWrongShapeAndNonzeroCount) {
+    auto var = make_var();
+    SparseMatrix<> wrong_shape(var.N - 1, var.C);
+    SparseMatrix<> wrong_nonzero_count(var.N, var.C);
+    wrong_nonzero_count.insert(0, 0) = 1.0;
+
+    EXPECT_THROW(var.q_from_sparse_matrix(wrong_shape), std::invalid_argument);
+    EXPECT_THROW(var.q_from_sparse_matrix(wrong_nonzero_count), std::invalid_argument);
 }
 
 TEST_F(VariationalIOTest, GcSetSparseMatrixRoundTrip) {
@@ -74,6 +97,9 @@ TEST_F(VariationalIOTest, GcSetSparseMatrixRoundTrip) {
     copy.gc_set_from_sparse_matrix(sp);
     for (size_t c = 0; c < var.C; ++c) {
         EXPECT_EQ(copy.gc_set[c].size(), var.gc_set[c].size());
+        const std::set<size_t> expected(var.gc_set[c].begin(), var.gc_set[c].end());
+        const std::set<size_t> actual(copy.gc_set[c].begin(), copy.gc_set[c].end());
+        EXPECT_EQ(actual, expected);
     }
 }
 
@@ -119,6 +145,9 @@ TEST_F(VariationalIOTest, EStepSelectTruncatesToCPrime) {
     var.qs[0] = {{0, 1.0}, {1, 2.0}, {2, 3.0}, {3, 4.0}, {4, 5.0}};
     var.E_step_select();
     EXPECT_EQ(var.qs[0].size(), var.C_prime);
+    EXPECT_EQ(var.qs[0][0].first, 0u);
+    EXPECT_EQ(var.qs[0][1].first, 1u);
+    EXPECT_EQ(var.qs[0][2].first, 2u);
 }
 
 TEST_F(VariationalIOTest, QShrinkedRespectsMask) {
@@ -129,4 +158,20 @@ TEST_F(VariationalIOTest, QShrinkedRespectsMask) {
     const auto [sp, rev_idx] = var.q_shrinked_to_sparse_matrix(mask);
     EXPECT_EQ(sp.cols(), 3);
     EXPECT_EQ(rev_idx.size(), 3u);
+    EXPECT_EQ(rev_idx(0), 0u);
+    EXPECT_EQ(rev_idx(1), 2u);
+    EXPECT_EQ(rev_idx(2), 4u);
+    for (size_t n = 0; n < var.N; ++n) {
+        const auto original = var.q_map(n);
+        size_t expected_nonzeros = 0;
+        for (const auto& [component, value] : original) {
+            if (mask[component]) {
+                ++expected_nonzeros;
+                const auto shrunk_col =
+                    component == 0 ? 0 : (component == 2 ? 1 : 2);
+                EXPECT_DOUBLE_EQ(sp.coeff(n, shrunk_col), value);
+            }
+        }
+        EXPECT_EQ(static_cast<size_t>(sp.row(n).nonZeros()), expected_nonzeros);
+    }
 }

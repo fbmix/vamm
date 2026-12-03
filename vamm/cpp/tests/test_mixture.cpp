@@ -68,6 +68,17 @@ TEST(MixtureTest, SetPriorNormalizesValues) {
     EXPECT_NEAR(mix.P_log[0], std::log(1.0 / 6.0), 1e-12);
 }
 
+TEST(MixtureTest, SetPriorRejectsWrongSizeAndNegativeValues) {
+    DummyMixture mix(3, 2);
+    Vector<> wrong_size(2);
+    wrong_size << 0.5, 0.5;
+    Vector<> negative(3);
+    negative << 1.0, -0.1, 0.1;
+
+    EXPECT_THROW(mix.set_P(wrong_size), std::invalid_argument);
+    EXPECT_THROW(mix.set_P(negative), std::invalid_argument);
+}
+
 TEST(MixtureTest, FlatPriorCannotBeChanged) {
     DummyMixture mix(4, 2, true);
 
@@ -175,6 +186,15 @@ TEST(MixtureTest, MapKReturnsBestComponents) {
     EXPECT_EQ(result.size(), 2);
     EXPECT_TRUE(result.count(3));
     EXPECT_TRUE(result.count(2));
+}
+
+TEST(MixtureTest, MapKRejectsZeroAndTooManyComponents) {
+    DummyMixture mix(3, 2);
+    Vector<> x(2);
+    x.setZero();
+
+    EXPECT_THROW(mix.map_k(x, 0), std::invalid_argument);
+    EXPECT_THROW(mix.map_k(x, 4), std::invalid_argument);
 }
 
 // -----------------------------------------------------------------------------

@@ -79,8 +79,12 @@ class MockModel {
 
     void M_step_finalize(size_t /*N*/) { P_adjust(); }
 
-    void relocate_discarded_components(std::vector<size_t>& /*from*/, std::vector<size_t>& /*to*/,
-                                       Random<std::mt19937_64>& /*rng*/) {}
+    void relocate_discarded_components(std::vector<size_t>& from, std::vector<size_t>& to,
+                                       Random<std::mt19937_64>& /*rng*/) {
+        for (size_t i = 0; i < from.size(); ++i) {
+            P[from[i]] = P[to[i]];
+        }
+    }
 
     void P_adjust() {
         precision_t sum = 0;

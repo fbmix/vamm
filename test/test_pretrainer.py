@@ -237,7 +237,7 @@ def test_pretrainer_continues_training_with_same_em():
 
     # Create the EM object explicitly.
     em = Variational(
-        N=X.shape[0],
+        X=X,
         C=model.C,
         C_prime=2,
         G=2,

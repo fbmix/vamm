@@ -66,6 +66,14 @@ TEST_F(MFATest, SetVarianceRejectsNegativeValues) {
     EXPECT_THROW(mfa.set_S(S), std::exception);
 }
 
+TEST_F(MFATest, SetVarianceRejectsZeroValues) {
+    MFA mfa(1, 2, 1);
+    Matrix<> S(1, 2);
+    S << 1.0, 0.0;
+
+    EXPECT_THROW(mfa.set_S(S), std::invalid_argument);
+}
+
 TEST_F(MFATest, SetAndGetLoadingMatrix) {
     MFA mfa(1, 3, 2);
 
@@ -75,6 +83,20 @@ TEST_F(MFATest, SetAndGetLoadingMatrix) {
     mfa.set_A(A);
 
     EXPECT_TRUE(mfa.get_A().isApprox(A));
+}
+
+TEST_F(MFATest, SetLoadingMatrixRejectsWrongDimension) {
+    MFA mfa(1, 3, 2);
+    Matrix<> A(1, 5);
+
+    EXPECT_THROW(mfa.set_A(A), std::invalid_argument);
+}
+
+TEST_F(MFATest, SetVarianceRejectsWrongDimension) {
+    MFA mfa(2, 3, 1);
+    Matrix<> S(2, 2);
+
+    EXPECT_THROW(mfa.set_S(S), std::invalid_argument);
 }
 
 TEST_F(MFATest, AuxiliaryComputesCorrectLMAndDLog) {

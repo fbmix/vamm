@@ -60,6 +60,13 @@ TEST_F(DiagonalTest, SetAndGetVariance) {
     EXPECT_TRUE(d.get_S().isApprox(S));
 }
 
+TEST_F(DiagonalTest, SetVarianceRejectsWrongDimension) {
+    Diagonal d(2, 3);
+    Matrix<> S(2, 2);
+
+    EXPECT_THROW(d.set_S(S), std::invalid_argument);
+}
+
 TEST_F(DiagonalTest, SetVarianceRejectsNegativeValues) {
     Diagonal d(1, 2);
 
@@ -67,6 +74,14 @@ TEST_F(DiagonalTest, SetVarianceRejectsNegativeValues) {
     S << 1, -1;
 
     EXPECT_THROW(d.set_S(S), std::exception);
+}
+
+TEST_F(DiagonalTest, SetVarianceRejectsZeroValues) {
+    Diagonal d(1, 2);
+    Matrix<> S(1, 2);
+    S << 1.0, 0.0;
+
+    EXPECT_THROW(d.set_S(S), std::invalid_argument);
 }
 
 TEST_F(DiagonalTest, EStepLogJointMatchesAnalyticalValue) {
@@ -103,6 +118,35 @@ TEST_F(DiagonalTest, EStepLogJointMatchesAnalyticalValue) {
 
     precision_t expected = -0.5 * (2.0 + std::log(4.0) + std::log(9.0) + 2.0 * std::log(2.0 * M_PI));
     EXPECT_NEAR(log_prob, expected, 1e-12);
+}
+
+TEST_F(DiagonalTest, LogProbInitializesAuxiliaryParameters) {
+    Diagonal d(2, 1);
+    Matrix<> means(2, 1);
+    means << 0.0, 3.0;
+    Matrix<> variance = Matrix<>::Ones(2, 1);
+    Vector<> prior(2);
+    prior << 0.25, 0.75;
+    d.set_M(means);
+    d.set_S(variance);
+    d.set_P(prior);
+
+    Matrix<> X(1, 1);
+    X << 2.5;
+    Matrix<size_t> indices(1, 2);
+    indices << 0, 1;
+
+    const Vector<> actual = d.log_prob(X, indices);
+    const precision_t score0 =
+        -0.5 * (std::log(2.0 * M_PI) + 2.5 * 2.5) + std::log(0.25);
+    const precision_t score1 =
+        -0.5 * (std::log(2.0 * M_PI) + 0.5 * 0.5) + std::log(0.75);
+    const precision_t maximum = std::max(score0, score1);
+    const precision_t expected =
+        maximum + std::log(std::exp(score0 - maximum) + std::exp(score1 - maximum));
+
+    ASSERT_EQ(actual.size(), 1);
+    EXPECT_NEAR(actual[0], expected, 1e-12);
 }
 
 TEST_F(DiagonalTest, MStepResetClearsValues) {

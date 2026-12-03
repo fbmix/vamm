@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <random>
+#include <set>
 
 #include "Diagonal.h"
 #include "Variational.h"
@@ -59,6 +60,15 @@ TEST_F(VariationalEMTest, EStepWithMockModelReturnsFiniteObjective) {
         }
         EXPECT_NEAR(sum, 1.0, 1e-10);
     }
+
+    for (size_t c = 0; c < C; ++c) {
+        EXPECT_GE(var.gc_set[c].size(), 1u);
+        EXPECT_LE(var.gc_set[c].size(), var.G);
+        EXPECT_NE(std::find(var.gc_set[c].begin(), var.gc_set[c].end(), c),
+                  var.gc_set[c].end());
+        EXPECT_EQ(std::set<size_t>(var.gc_set[c].begin(), var.gc_set[c].end()).size(),
+                  var.gc_set[c].size());
+    }
 }
 
 TEST_F(VariationalEMTest, EMStepWithMockModelRunsEAndM) {
@@ -112,6 +122,45 @@ TEST_F(VariationalEMTest, EMStepWithDiagonalModel) {
     EXPECT_EQ(model.C, C);
 }
 
+TEST_F(VariationalEMTest, SoftMStepUsesPosteriorWeights) {
+    const size_t N = 6;
+    const size_t C = 3;
+    Variational var(N, C, 2, 2, 1, 5, false, false);
+    MockModel model(C, 2);
+    Matrix<> X = Matrix<>::Zero(N, 2);
+
+    for (size_t n = 0; n < N; ++n) {
+        var.qs[n] = {{0, 0.25}, {1, 0.75}};
+    }
+
+    var.M_step(X, model);
+
+    EXPECT_NEAR(model.P[0], 0.25, 1e-12);
+    EXPECT_NEAR(model.P[1], 0.75, 1e-12);
+    EXPECT_NEAR(model.P[2], 0.0, 1e-12);
+    EXPECT_EQ(model.C_active, 2u);
+}
+
+TEST_F(VariationalEMTest, HardMStepUsesMaximumPosteriorComponent) {
+    const size_t N = 6;
+    const size_t C = 3;
+    Variational var(N, C, 2, 2, 1, 5, false, true);
+    MockModel model(C, 2);
+    Matrix<> X = Matrix<>::Zero(N, 2);
+
+    for (size_t n = 0; n < N; ++n) {
+        var.qs[n] = {{0, 0.25}, {1, 0.75}};
+    }
+
+    var.get_partition_hard();
+    var.M_step(X, model);
+
+    EXPECT_NEAR(model.P[0], 0.0, 1e-12);
+    EXPECT_NEAR(model.P[1], 1.0, 1e-12);
+    EXPECT_NEAR(model.P[2], 0.0, 1e-12);
+    EXPECT_EQ(model.C_active, 1u);
+}
+
 TEST_F(VariationalEMTest, GetPartitionHardAssignsSingleComponent) {
     const size_t N = 5;
     const size_t C = 4;
@@ -120,11 +169,39 @@ TEST_F(VariationalEMTest, GetPartitionHardAssignsSingleComponent) {
 
     var.get_partition_hard();
 
-    size_t assignments = 0;
+    std::vector<size_t> assignment_count(N, 0);
     for (const auto& thread_part : var.partition) {
-        for (size_t c = 0; c < C; ++c) {
-            assignments += thread_part[c].size();
+        for (const auto& component_part : thread_part) {
+            for (const auto& [n, value] : component_part) {
+                (void)value;
+                ++assignment_count[n];
+            }
         }
     }
-    EXPECT_GE(assignments, 1u);
+    for (size_t n = 0; n < N; ++n) {
+        EXPECT_EQ(assignment_count[n], 1u);
+    }
+}
+
+TEST_F(VariationalEMTest, RelocatesDiscardedComponentsAndRestoresActiveCount) {
+    const size_t C = 4;
+    Variational var(10, C, 2, 3, 1, 0, true);
+    MockModel model(C, 2);
+    model.Mask[1] = false;
+    model.C_active -= 1;
+    model.P[1] = 0.0;
+    model.P_log[1] = -std::numeric_limits<precision_t>::infinity();
+
+    var.relocate_discarded_components(model);
+
+    EXPECT_EQ(var.C_relocate, 1u);
+    EXPECT_EQ(model.C_active, C);
+    EXPECT_TRUE(model.Mask.all());
+    EXPECT_NEAR(model.P.sum(), 1.0, 1e-12);
+    EXPECT_EQ(var.relocate_from, (std::vector<size_t>{1}));
+    EXPECT_EQ(var.relocate_to.size(), 1u);
+    EXPECT_NE(var.relocate_to[0], 1u);
+    EXPECT_NE(std::find(var.gc_set[var.relocate_to[0]].begin(),
+                        var.gc_set[var.relocate_to[0]].end(), 1),
+              var.gc_set[var.relocate_to[0]].end());
 }

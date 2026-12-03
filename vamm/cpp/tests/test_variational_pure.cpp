@@ -79,3 +79,28 @@ TEST(VariationalPure, NormalizeRespectsBeta) {
 
     EXPECT_NE(q[0].second, q_copy[0].second);
 }
+
+TEST(VariationalPure, NormalizeIsStableForLargeFiniteLogJoints) {
+    q_t q = {{0, 1000.0}, {1, 999.0}};
+    precision_t lim = 0;
+    precision_t sum = 0;
+
+    normalize(q, 1.0, lim, sum);
+
+    EXPECT_TRUE(std::isfinite(q[0].second));
+    EXPECT_TRUE(std::isfinite(q[1].second));
+    EXPECT_NEAR(q[0].second + q[1].second, 1.0, 1e-12);
+    EXPECT_GT(q[0].second, q[1].second);
+}
+
+TEST(VariationalPure, NormalizeSingleEntryProducesUnitProbability) {
+    q_t q = {{4, -123.0}};
+    precision_t lim = 0;
+    precision_t sum = 0;
+
+    normalize(q, 1.0, lim, sum);
+
+    ASSERT_EQ(q.size(), 1u);
+    EXPECT_DOUBLE_EQ(q[0].second, 1.0);
+    EXPECT_DOUBLE_EQ(sum, 1.0);
+}
