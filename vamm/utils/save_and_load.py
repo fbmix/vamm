@@ -103,6 +103,8 @@ def save_params(
         params["variance"] = params["variance"][:, 0]
     if covariance_type in ("diagonal", "mfa") and shared:
         params["variance"] = params["variance"][0, :]
+    if covariance_type == "full" and shared:
+        params["variance"] = params["variance"][0, :, :]
 
     # save as h5
     with h5py.File(file, "w") as f:

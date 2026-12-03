@@ -11,6 +11,7 @@ from vamm.models.Models import Models
 from ..em.Variational import Variational
 from vamm.cpp import MFA, Diagonal, Full
 from vamm.utils.init_params import uniform, data_variance, random_variance
+from vamm.utils.sanity import check_array
 
 
 class Gaussian(Models):
@@ -156,11 +157,9 @@ class Gaussian(Models):
         self._init |= {"variance": None, "A": None}
 
         if type(init_A) is np.ndarray and covariance_type in ("mfa",):
-            assert init_A.shape == (
-                C,
-                D,
-                H,
-            ), f"Shape of Factors should be ({C,D,H},), but got {init_A.shape}"
+            init_A = check_array(
+                init_A, name="init_A", shape=(C, D, H), dtype=self.dtype
+            )
             self.A = init_A
         elif type(init_A) is str and covariance_type in ("mfa",):
             self._cpp.A[:] = np.nan
@@ -176,36 +175,34 @@ class Gaussian(Models):
 
     def _check_variance(self, init_variance, covariance_type, shared, C, D, reg_covar):
         if covariance_type == "isotropic" and shared:
-            assert init_variance.shape == (
-                1,
-            ), f"Shape of isotropic variance should be (1,), but got {init_variance.shape}"
+            init_variance = check_array(
+                init_variance, name="init_variance", shape=(1,), dtype=self.dtype
+            )
             init_variance = np.full((C, D), init_variance)
 
         if covariance_type == "isotropic" and not shared:
-            assert init_variance.shape == (
-                C,
-            ), f"Shape of isotropic variance should be (C,), but got {init_variance.shape}"
+            init_variance = check_array(
+                init_variance, name="init_variance", shape=(C,), dtype=self.dtype
+            )
             init_variance = np.repeat(init_variance, D).reshape(C, D)
 
         if covariance_type in ("diagonal", "mfa") and shared:
-            assert init_variance.shape == (
-                D,
-            ), f"Shape of diagonal variance should be ({D},), but got {init_variance.shape}"
+            init_variance = check_array(
+                init_variance, name="init_variance", shape=(D,), dtype=self.dtype
+            )
             init_variance = np.tile(init_variance, (C, 1))
 
         if covariance_type in ("diagonal", "mfa") and not shared:
-            assert init_variance.shape == (
-                C,
-                D,
-            ), f"Shape of diagonal variance should be ({C,D}), but got {init_variance.shape}"
+            init_variance = check_array(
+                init_variance, name="init_variance", shape=(C, D), dtype=self.dtype
+            )
 
         if covariance_type == "full" and shared:
-            assert init_variance.shape == (
-                D,
-                D,
-            ), f"Shape of covariance should be ({D,D}), but got {init_variance.shape}"
+            init_variance = check_array(
+                init_variance, name="init_variance", shape=(D, D), dtype=self.dtype
+            )
             if (init_variance.diagonal() < reg_covar).any():
-                print(f"add {reg_covar} to diagonal of covariance")
+                print(f"minimum value of diagonal variance is increased to {reg_covar}")
                 np.maximum(
                     init_variance.flat[:: D + 1],
                     reg_covar,
@@ -215,11 +212,9 @@ class Gaussian(Models):
             self._cpp.variance = np.tile(init_variance.reshape(-1), (C, 1))
 
         if covariance_type == "full" and not shared:
-            assert init_variance.shape == (
-                C,
-                D,
-                D,
-            ), f"Shape of covariance should be ({C,D,D}), but got {init_variance.shape}"
+            init_variance = check_array(
+                init_variance, name="init_variance", shape=(C, D, D), dtype=self.dtype
+            )
             if (init_variance.diagonal(0, 1, 2) < reg_covar).any():
                 print(f"add {reg_covar} to diagonal of covariance")
                 for c in range(C):  # TODO: this without a loop?

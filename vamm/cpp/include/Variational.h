@@ -115,6 +115,8 @@ class Variational {
     void initialize_gc_set_();
     void initialize_thread_storage_();
 
+    void insert_qs_indices(cRef<Vector<size_t>> indices);
+
     template <class Model>
     precision_t EM_step(cRef<Matrix<>> X, Model& model, const bool fit, const bool update_var_params,
                         const precision_t& beta);
@@ -463,6 +465,40 @@ void Variational::initialize_qs_indices(cRef<Vector<size_t>> indices) {
         for (size_t n = 0; n < N; ++n) {
             qs[n].reserve(C_prime * G + E);
             qs[n].emplace_back(indices[n], 1.);
+        }
+    }
+}
+
+void Variational::insert_qs_indices(cRef<Vector<size_t>> indices) {
+    if (C_prime == C) return;
+
+    const size_t size = indices.size();
+
+    if (size != N && size != C) throw std::invalid_argument("indices must be of size N or C");
+
+    if (size == C) {
+        for (size_t c = 0; c < C; ++c) {
+            auto& q = qs[indices[c]];
+
+            auto it = std::find_if(q.begin(), q.end(), [c](const auto& entry) { return entry.first == c; });
+
+            if (it == q.end()) {
+                q.pop_back();
+                q.emplace_back(c, 1.);
+            }
+        }
+    } else {
+#pragma omp parallel for
+        for (size_t n = 0; n < N; ++n) {
+            auto& q = qs[n];
+
+            auto it = std::find_if(q.begin(), q.end(),
+                                   [c = indices[n]](const auto& entry) { return entry.first == c; });
+
+            if (it == q.end()) {
+                q.pop_back();
+                q.emplace_back(indices[n], 1.);
+            }
         }
     }
 }
@@ -1300,6 +1336,8 @@ void Variational::bind(py::module_& m) {
     Variational_class_.def_readonly("C_prime", &Variational::C_prime);
     Variational_class_.def_readonly("G", &Variational::G);
     Variational_class_.def_readwrite("E", &Variational::E);
+    Variational_class_.def_property_readonly("dtype",
+                                             [](const Variational&) { return py::dtype::of<precision_t>(); });
 
     Variational_class_.def_property("q", &Variational::q_to_sparse_matrix, &Variational::q_from_sparse_matrix);
     Variational_class_.def_property("g", &Variational::gc_set_to_sparse_matrix,
@@ -1310,6 +1348,7 @@ void Variational::bind(py::module_& m) {
     Variational_class_.def_readonly("initial_seed", &Variational::initial_seed);
     Variational_class_.def_readonly("C_relocate", &Variational::C_relocate);
 
+    Variational_class_.def("insert_indices", &Variational::insert_qs_indices, "indices"_a);
     Variational_class_.def("q_map", &Variational::q_map, "n"_a);
     Variational_class_.def("q_in", &Variational::q_in, "n"_a, "map"_a);
     Variational_class_.def("gc_set", &Variational::get_gc_set, "c"_a);

@@ -351,6 +351,7 @@ Vector<> Mixture<Model>::log_prob(cRef<Matrix<>> X, cRef<Matrix<size_t>> indices
     size_t N = X.rows();
     size_t C_prime = indices.cols();
     Vector<> log_probabilities(N);
+    auxiliary();
 
 #pragma omp parallel
     {

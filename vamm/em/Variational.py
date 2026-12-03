@@ -9,9 +9,8 @@ from typing import Any, TYPE_CHECKING
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
-from scipy.sparse import csr_matrix
 
-from vamm.utils.sanity import check_X
+from vamm.utils.sanity import check_array
 from vamm.utils.commons import format_time
 
 from vamm.cpp import EM
@@ -26,8 +25,8 @@ class Variational:
 
     Parameters
     ----------
-    N : int
-        Number of data points.
+    X : npt.NDArray
+        Input data.
 
     C : int
         Number of mixture components.
@@ -101,7 +100,7 @@ class Variational:
 
     def __init__(
         self,
-        N: int,
+        X: npt.NDArray,
         C: int,
         C_prime: int = 3,
         G: int = 15,
@@ -121,11 +120,10 @@ class Variational:
             print(
                 "Warning: No initial indices provided. Random initialization may affect convergence and performance."
             )
-
         rng = np.random.default_rng(rng)
         seed = rng.integers(low=0, high=np.iinfo(np.uint32).max)
         self.__dict__["_cpp"] = EM(
-            N=N,
+            N=X.shape[0],
             C=C,
             C_prime=C_prime,
             G=G,
@@ -136,6 +134,9 @@ class Variational:
             hard=hard,
             sim_measure=sim_measure,
         )
+        X = check_array(X, name="X", check_C=C, dtype=self.dtype)
+        self.X = X
+        self._rng = rng
         self.objective = None
         self._objective_last = None
         self._log = []
@@ -183,7 +184,6 @@ class Variational:
     def fit(
         self,
         model: Models,
-        X: npt.NDArray,
         limit: list[int] | int | None = 1000,
         eps: list[float] | float = 1.0e-4,
         verbose: bool = False,
@@ -215,14 +215,13 @@ class Variational:
         log : pd.DataFrame
             a DataFrame with training history.
         """
-        for _ in self.fit_iter(model=model, X=X, limit=limit, eps=eps, verbose=verbose):
+        for _ in self.fit_iter(model=model, limit=limit, eps=eps, verbose=verbose):
             pass
         return self.objective, self.log
 
     def fit_iter(
         self,
         model: Models,
-        X: npt.NDArray,
         limit: list | int | None = 1000,
         eps: list | float = 1.0e-4,
         verbose: bool = False,
@@ -264,8 +263,11 @@ class Variational:
                 print(model.means)
 
         """
-        X = check_X(model.C, model.D, X, check_C=True, dtype=model.dtype)
+        X = self.X
         eps, limit = self._check_conv_criteria(eps, limit)
+        indices = model._initialize(X=X, indices=None, rng=self._rng, verbose=verbose)
+        if indices is not None:
+            self._cpp.insert_indices(indices)
         model._precompute(X)
         model.em = self
 

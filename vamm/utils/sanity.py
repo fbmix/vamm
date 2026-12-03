@@ -6,48 +6,73 @@ import numpy as np
 import numpy.typing as npt
 
 
-def check_X(
-    C: int,
-    D: int,
-    X: npt.NDArray,
-    check_C: bool = False,
+def check_array(
+    array: npt.NDArray,
+    shape: tuple[int | None, ...] | None = None,
+    check_C: int = None,
     dtype: npt.DTypeLike | None = None,
+    name: str = "array",
 ) -> npt.NDArray:
     """
-    Validates and adjusts the input array ``X`` to ensure it has the correct shape and memory layout for use in C++ code without requiring a copy.
-    When ``check_C`` is ``True``, this function enforces a minimum number of data points to match the number of components.
+    Validates and prepares an N-dimensional NumPy array for further processing.
+
+    Ensures that the input is a valid NumPy array containing finite real
+    numeric values and optionally checks its shape and the size of its
+    first dimension. The returned array is guaranteed to have a
+    contiguous memory layout.
 
     Parameters
     ----------
-    C : int
-        The expected number of components. Used to validate that the number of data points is sufficient when ``check_C`` is ``True``.
-    D : int
-        The expected number of features (dimensionality) for each data point.
-    X : npt.NDArray
-        The input data array of shape ``(N, D)``
-    check_C : bool, optional
-        If ``True``, checks that the number of samples ``N`` is at least ``C``. Default is ``False``.
-    dtype: npt.DTypeLike or None, optional
-        Enforce dtype of ``X``. Defaults to None, which keeps the original dtype.
+    array : npt.NDArray
+        Input array of arbitrary dimensionality.
+    shape : tuple[int | None, ...] or None, optional
+        Expected shape of the array. Dimensions specified as ``None``
+        are not checked.
+    check_C : int or None, optional
+        If ``True``, checks whether the size of the first dimension
+        is at least ``C``. Default is ``False``.
+    dtype : npt.DTypeLike or None, optional
+        Desired data type of the output array. If ``None``, the original
+        data type is preserved.
+    name : str
+        Name of the input array, used in error messages.
 
     Returns
     -------
-    X : npt.NDArray
-        The validated and possibly adjusted data array. The array is guaranteed to be contiguous in memory (row-major order).
+    npt.NDArray
+        Validated and possibly converted array with the requested
+        data type and contiguous memory layout.
     """
-    # check ndim
-    if X.ndim != 2:
-        raise ValueError("Invalid X.ndim != 2")
+    if not isinstance(array, np.ndarray):
+        raise TypeError(f"{name} must be a NumPy array")
 
-    # check dimensionality
-    if X.shape[1] != D:
-        raise ValueError(f"Invalid X.shape[1] != {D}")
+    if array.ndim == 0:
+        raise ValueError(f"{name} must have at least one dimension")
 
-    # require at least one data point per component
-    if check_C and (X.shape[0] < C):
-        raise ValueError("Invalid X.shape[0]")
+    if array.dtype.kind not in "iuf":
+        raise TypeError(f"{name} must contain real numeric values")
 
-    dtype = dtype or X.dtype
-    # usually row-major is the default, but ensure that it is row-major
-    X = np.ascontiguousarray(X, dtype=dtype)
-    return X
+    if not np.all(np.isfinite(array)):
+        raise ValueError(f"{name} must contain only finite values")
+
+    if shape is not None:
+        if array.ndim != len(shape):
+            raise ValueError(f"Invalid number of dimensions for {name}")
+
+        for i, (x, s) in enumerate(zip(array.shape, shape)):
+            if s is not None and x != s:
+                raise ValueError(
+                    f"Invalid shape for {name} at axis {i}: " f"expected {s}, got {x}"
+                )
+
+    if check_C:
+        if array.shape[0] < check_C:
+            raise ValueError(
+                "Number of data points must be at least equal to the number of components."
+                f" Got {array.shape[0]} data points and {check_C} components."
+            )
+
+    dtype = dtype or array.dtype
+    array = np.ascontiguousarray(array, dtype=dtype)
+
+    return array

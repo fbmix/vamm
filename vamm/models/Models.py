@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
-from vamm.utils.sanity import check_X
+from vamm.utils.sanity import check_array
 from vamm.utils.init_params import flat, afkmc2, random_data
 from ..em.Variational import Variational
 
@@ -40,12 +40,18 @@ class Models:
         self._init = {"prior": None, "means": None}
 
         if type(init_prior) is np.ndarray and not self.flat_prior:
+            init_prior = check_array(
+                init_prior, name="init_prior", shape=(self.C,), dtype=self.dtype
+            )
             self.prior = init_prior
         elif type(init_prior) is str and not self.flat_prior:
             self.prior[:] = np.nan
             self._init["prior"] = init_prior
 
         if type(init_means) is np.ndarray:
+            init_means = check_array(
+                init_means, name="init_means", shape=(self.C, self.D), dtype=self.dtype
+            )
             self.means = init_means
         elif type(init_means) is str and not self.flat_prior:
             self.means[:] = np.nan
@@ -178,7 +184,9 @@ class Models:
             a DataFrame with training history.
         """
         self.em = em or self.em
-        X = check_X(self.C, self.D, X, check_C=True, dtype=self.dtype)
+        X = check_array(
+            X, name="X", shape=(None, self.D), check_C=self.C, dtype=self.dtype
+        )
         indices = self._initialize(X=X, indices=indices, rng=rng, verbose=verbose)
         if indices is not None:
             assert np.unique(indices).shape[0] == self.C, "indices are not unique!"
@@ -202,7 +210,7 @@ class Models:
 
         if self.em is None:
             self.em = Variational(
-                N=X.shape[0],
+                X=X,
                 C=self.C,
                 C_prime=C_prime,
                 G=G,
@@ -213,7 +221,7 @@ class Models:
                 hard=hard,
                 sim_measure=sim_measure,
             )
-        return self.em.fit(model=self, X=X, limit=limit, eps=eps, verbose=verbose)
+        return self.em.fit(model=self, limit=limit, eps=eps, verbose=verbose)
 
     def _pretrainer(
         self,
@@ -300,7 +308,7 @@ class Models:
         """
         return self._cpp.log_joint(x, c)
 
-    def map(self, x: npt.NDArray, c: int):
+    def map(self, x: npt.NDArray):
         """
         Finds the maximum a posteriori (MAP) component for the given data point.
 
@@ -317,7 +325,7 @@ class Models:
         int
             The index of the MAP component.
         """
-        return self._cpp.map(x, c)
+        return self._cpp.map(x)
 
     def map_k(self, x: npt.NDArray, k: int):
         """
@@ -355,7 +363,7 @@ class Models:
         float
             The log-likelihood of the model.
         """
-        X = check_X(self.C, self.D, X, check_C=True, dtype=self.dtype)
+        X = check_array(X, name="X", shape=(None, self.D), dtype=self.dtype)
         return self._cpp.ll(X)
 
     def nll(self, X: npt.NDArray):
@@ -372,7 +380,7 @@ class Models:
         float
             The negative log-likelihood of the model.
         """
-        X = check_X(self.C, self.D, X, check_C=True, dtype=self.dtype)
+        X = check_array(X, name="X", shape=(None, self.D), dtype=self.dtype)
         return self._cpp.nll(X)
 
     def log_prob(self, X: npt.NDArray, indices: npt.NDArray = None):
@@ -384,7 +392,7 @@ class Models:
         X : npt.ndarray
             Input data.
 
-        X : npt.ndarray
+        indices : npt.ndarray
             Components per data point to consider.
 
         Returns
@@ -392,13 +400,14 @@ class Models:
         npt.ndarray
             The probabilities per data point.
         """
-        X = check_X(self.C, self.D, X, check_C=True, dtype=self.dtype)
+        N = None
         if indices is None:
-            assert self.em is not None, "If Indices is None, we need a em trainer."
-            N = X.shape[0]
-            C_prime = self.em.C_prime
-            indices = self.em.q.indices.reshape(N, C_prime)
+            em = self.em
+            assert em is not None, "If Indices is None, we need a em trainer."
+            indices = self.em.q.indices.reshape(em.N, em.C_prime)
+            N = em.N
 
+        X = check_array(X, name="X", shape=(N, self.D), dtype=self.dtype)
         return self._cpp.log_prob(X, indices.astype(np.uint64))
 
     def probability(self, X: npt.NDArray, indices: npt.NDArray = None):
