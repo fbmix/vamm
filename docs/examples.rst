@@ -31,7 +31,7 @@ The following example illustrates the basic usage of fitting a Gaussian mixture 
 Running the Demo
 ----------------
 
-In the GitHub repository, a demo is available at:
+On GitHub, a demo is available at:
 
 `examples/demo.py <https://github.com/fbmix/vamm/blob/main/examples/demo.py>`_
 

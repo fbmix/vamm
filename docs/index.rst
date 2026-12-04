@@ -12,7 +12,7 @@ implementation and parallel execution.
 
 .. toctree::
    :maxdepth: 1
-   :caption: List of Content:
+   :caption: Contents:
 
    installation
    examples
@@ -24,7 +24,7 @@ Overview
 
 Mixture models are well-known statistical data models, capable of a large variety of tasks.
 With increasing number of mixture components, they can effectively model complex data distributions.
-But fitting large mixture models to large and high-dimensional in the conventional way can become computationally very expensive.
+But fitting large mixture models to large and high-dimensional datasets in the conventional way can become computationally very expensive.
 VAMM addresses this challenge using truncated variational optimization, focusing
 computation on the most relevant mixture components during inference. This leads to a *sublinear* scaling with model and dataset size.
 
@@ -42,7 +42,7 @@ Getting started
 New users can follow the documentation in this order:
 
 #. Read the :doc:`installation` guide to install VAMM.
-#. Checkout the examples in :doc:`examples`.
+#. Check out the examples in :doc:`examples`.
 #. Consult the :doc:`modules` API reference for further information on how to use VAMM.
 
 

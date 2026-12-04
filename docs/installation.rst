@@ -14,7 +14,7 @@ For the impatient among us, VAMM can be installed directly from the GitHub repos
 
    pip install "vamm @ git+https://github.com/fbmix/vamm.git"
 
-For a more detailed installation guide please read the :ref:`source-installation` section.
+For a more detailed installation guide, please read the :ref:`source-installation` section.
 
 .. _source-installation:
 
